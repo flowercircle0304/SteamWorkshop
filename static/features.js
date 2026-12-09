@@ -148,6 +148,7 @@ function renderSelbar() {
     ${upd ? `<button class="primary small" data-sb="update">⬇ 更新 (${upd})</button>` : ''}
     <button class="ghost small" data-sb="backup">バックアップ</button>
     <button class="danger small" data-sb="unsub">購読解除</button>
+    <button class="danger small" data-sb="remove">🗑 リストから削除</button>
     <button class="ghost small" data-sb="clear">選択解除 (Esc)</button>
     <span class="hint">Ctrl+クリックで追加 / Shift+クリックで範囲選択 / ${fmtSize(ids.reduce((a, id) => a + (g.items.find(i => i.id === id)?.size || 0), 0))}</span>`;
 }
@@ -159,6 +160,7 @@ $('#selbar').addEventListener('click', async e => {
   if (a === 'update') updateMods(g.items.filter(i => S.multi.has(i.id) && hasUpdate(i)).map(i => i.id));
   if (a === 'backup') { const r = await api('backup/create', { appid: g.appid, ids: ids.filter(id => g.items.find(i => i.id === id)?.installed) }).catch(err => toast(err.message, 'err')); if (r) toast(`${r.created.length} 件をバックアップしました（同じ版は省略）`, 'ok'); S.backups = {}; renderDetail(); }
   if (a === 'unsub' && confirm(`${ids.length} 件の購読を解除しますか？\nSteam がファイルを削除します。`)) { if (await steamAction('unsubscribe', ids)) toast(`${ids.length} 件の購読を解除しました`, 'ok'); }
+  if (a === 'remove') removeItems(ids);
   if (a === 'clear') { S.multi.clear(); renderItems(); }
 });
 

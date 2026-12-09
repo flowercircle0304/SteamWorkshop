@@ -68,7 +68,9 @@ function addProfileGhosts(g) {
   const p = g.state.profiles?.[g.state.appliedProfile];
   if (!p?.mods) return;
   const have = new Set(g.items.map(i => i.id));
+  const removed = g.state.removed || {};
   for (const m of p.mods) {
+    if (m.id in removed) continue;
     if (!have.has(m.id)) g.items.push({ id: m.id, appid: g.appid, path: null, installed: false, subscribed: false, ghost: true, size: 0, timeupdated: 0, timetouched: 0 });
   }
 }
@@ -244,6 +246,7 @@ function renderDetail() {
     </div>
     <div class="d-actions">
       ${isUnsub(it) ? '<button class="primary small" data-act="subscribe">購読する</button>' : '<button class="danger small" data-act="unsubscribe">購読解除</button>'}
+      <button class="danger small" data-act="remove" title="購読を解除し、このPCに残っているファイルもごみ箱へ移して、一覧から消します">🗑 リストから削除</button>
       <button class="ghost small" data-act="download" ${isUnsub(it) ? 'disabled' : ''}>⬇ ${hasUpdate(it) ? '今すぐ更新' : '再ダウンロード'}</button>
     </div>
     <dl class="d-grid">
@@ -369,6 +372,29 @@ async function steamDisconnect() {
   try { await api('steam/disconnect'); } catch { /* ignore */ }
   Object.assign(S.steam, { connected: false, appid: null, items: {}, error: '' });
   renderAll();
+}
+
+// 一覧から削除: 購読中なら解除 → 残っているファイルをごみ箱へ → 一覧から消す
+async function removeItems(ids) {
+  const g = game();
+  const items = ids.map(id => g.items.find(i => i.id === id)).filter(Boolean);
+  if (!items.length) return;
+  const subs = items.filter(i => !i.ghost && !isUnsub(i));
+  const files = items.filter(i => i.installed);
+  const name = items.length === 1 ? `「${titleOf(items[0])}」` : `${items.length} 件`;
+  const what = [subs.length ? '購読を解除' : '', files.length ? 'このPCにあるファイルをごみ箱へ移動' : ''].filter(Boolean).join('し、');
+  if (!confirm(`${name}をリストから削除しますか？\n${what ? what + 'して、' : ''}一覧に表示しないようにします。\n（あとで購読し直すと、また表示されます）`)) return;
+  if (subs.length && !(await steamAction('unsubscribe', subs.map(i => i.id)))) return;
+  try {
+    const r = await api('item/remove', { appid: g.appid, ids: items.map(i => i.id) });
+    g.state = r.state;
+    g.items = g.items.filter(i => !ids.includes(i.id));
+    ids.forEach(id => S.multi.delete(id));
+    if (ids.includes(S.sel)) S.sel = null;
+    renderAll();
+    if (g.adapter) gameWrite(g);
+    toast(`${name}をリストから削除しました${r.trashed ? `（${r.trashed} 件のファイルをごみ箱へ移動）` : ''}`, 'ok');
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 async function steamAction(action, ids, extra = {}) {
@@ -537,6 +563,7 @@ $('#tab-info').addEventListener('click', e => {
   if (act === 'web') openTarget(`https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`);
   if (act === 'steam') openTarget(`steam://url/CommunityFilePage/${id}`);
   if (act === 'subscribe') steamAction('subscribe', [id]).then(r => r && toast('購読しました。ダウンロードを開始します', 'ok'));
+  if (act === 'remove') { removeItems([id]); return; }
   if (act === 'unsubscribe' && confirm(`「${titleOf(it)}」の購読を解除しますか？\nSteamがファイルを削除します。`))
     steamAction('unsubscribe', [id]).then(r => r && toast('購読を解除しました', 'ok'));
   if (act === 'download') steamAction('download', [id]).then(r => r && toast('ダウンロードを開始しました', 'ok'));

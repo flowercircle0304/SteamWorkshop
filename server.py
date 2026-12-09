@@ -34,7 +34,7 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 # exe化時: 同梱ファイルは一時展開先、設定データはexeの隣に置く
 ROOT = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parent
 STATIC = (Path(getattr(sys, "_MEIPASS", ROOT)) / "static").resolve()
-VERSION = "1.6.3"
+VERSION = "1.6.4"
 APP_NAME = "Workshop Manager"
 # 設定の保存先: exe の隣に data フォルダがあればそこ（ポータブル利用）、無ければ %APPDATA%\WorkshopManager
 if not FROZEN or (ROOT / "data").is_dir() or not os.environ.get("APPDATA"):
@@ -496,7 +496,8 @@ def r_scan(_b):
         g["adapter"] = ad.label if ad else None
     for g in data["games"]:  # お掃除でごみ箱へ送ったものは Steam の記録が残っていても表示しない
         cleaned = set(g["state"].get("cleaned", []))
-        g["items"] = [i for i in g["items"] if i["installed"] or i["id"] not in cleaned]
+        removed = g["state"].get("removed") or {}
+        g["items"] = [i for i in g["items"] if (i["installed"] or i["id"] not in cleaned) and not is_removed(i, removed)]
     data["meta"] = {i["id"]: meta_cache[i["id"]] for g in data["games"]
                     for i in g["items"] if i["id"] in meta_cache}
     data["version"] = VERSION
@@ -870,6 +871,11 @@ def r_steam_action(b):
     action = b.get("action")
     if action not in STEAM_ACTIONS:
         raise ValueError("unknown action")
+    if action == "subscribe":
+        with lock:
+            rm = game_state(str(b["appid"])).get("removed") or {}
+            if any(rm.pop(str(i), None) is not None for i in b.get("ids", [])):
+                save_json(STATE_FILE, state)
     return steam.call(str(b["appid"]), action, ids=[str(i) for i in b.get("ids", [])],
                       disabled=bool(b.get("disabled")))
 
@@ -916,6 +922,42 @@ def r_backup_restore(b):
     it = find_game_item(appid, b["id"])
     backups.restore(appid, it, str(b["key"]), (meta_cache.get(it["id"]) or {}).get("title") or "")
     return {"ok": True}
+
+
+def is_removed(it: dict, removed: dict) -> bool:
+    """「リストから削除」した項目か。削除したあとに購読し直した（Steam が触った）ものは表示に戻す"""
+    ts = removed.get(it["id"])
+    if ts is None:
+        return False
+    return not (it.get("subscribed") and it.get("timetouched", 0) > ts)
+
+
+def r_item_remove(b):
+    """一覧から削除する。購読を解除していて PC に残っているファイルはごみ箱へ送る
+    （購読中のものはクライアントが先に購読を解除し、ファイルは Steam が消す）"""
+    appid = str(b["appid"])
+    ids = [str(i) for i in b.get("ids") or []]
+    items = {}
+    for gm in scan()["games"]:
+        if gm["appid"] == appid:
+            items = {i["id"]: i for i in gm["items"]}
+    trash = [items[w]["path"] for w in ids
+             if w in items and items[w]["installed"] and not items[w]["subscribed"]
+             and features.is_workshop_item_dir(items[w]["path"], appid)]
+    if trash and game_running(appid):
+        raise RuntimeError("ゲームの実行中はファイルを削除できません。ゲームを終了してください")
+    if trash:
+        features.to_recycle_bin(trash)
+    now = int(time.time())
+    with lock:
+        g = game_state(appid)
+        rm = g.setdefault("removed", {})
+        for w in ids:
+            rm[w] = now
+        g["disabled"] = [i for i in g["disabled"] if i not in ids]
+        g["order"] = [i for i in g["order"] if i not in ids]
+        save_json(STATE_FILE, state)
+    return {"removed": ids, "trashed": len(trash), "state": g}
 
 
 def r_cleanup_delete(b):
@@ -1013,6 +1055,7 @@ STEAM_ROUTES = {
     "/api/backup/restore": r_backup_restore,
     "/api/backup/delete": lambda b: (backups.delete(str(b["appid"]), str(b["id"]), str(b["key"])), {"ok": True})[1],
     "/api/cleanup/delete": r_cleanup_delete,
+    "/api/item/remove": r_item_remove,
     "/api/changelog": lambda b: {"entries": features.fetch_changelog(str(b["id"]))},
     "/api/notify": lambda b: (features.notify(str(b.get("title") or APP_NAME), str(b.get("text") or ""),
                                               sys.executable), {"ok": True})[1],

@@ -11,3 +11,7 @@ data/
 
 # エディタ・ツールの設定
 .claude/
+
+# STS2 MOD のビルド成果物
+bin/
+obj/

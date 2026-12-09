@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Slay the Spire 2 用 MOD「Multiplayer Mod Sync」
+    ゲームは .NET 9（ゲームに同梱）で動くので、ゲームフォルダの System.*.dll を参照してビルドする（.NET 9 SDK は不要）
+    ゲームの場所は GameDir で変えられる: dotnet build -p:GameDir="E:\...\Slay the Spire 2"
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>MultiplayerModSync</AssemblyName>
+    <RootNamespace>MultiplayerModSync</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <GenerateDependencyFile>false</GenerateDependencyFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <NoWarn>$(NoWarn);CS1701;CS1702;MSB3277</NoWarn>
+    <GameDir Condition="'$(GameDir)' == ''">D:\SteamLibrary\steamapps\common\Slay the Spire 2</GameDir>
+    <GameData>$(GameDir)\data_sts2_windows_x86_64</GameData>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="$(GameData)\System.*.dll" Exclude="$(GameData)\System.*Native*.dll" Private="false" />
+    <Reference Include="$(GameData)\netstandard.dll" Private="false" />
+    <Reference Include="$(GameData)\sts2.dll" Private="false" />
+    <Reference Include="$(GameData)\GodotSharp.dll" Private="false" />
+    <Reference Include="$(GameData)\0Harmony.dll" Private="false" />
+    <Reference Include="$(GameData)\Steamworks.NET.dll" Private="false" />
+  </ItemGroup>
+</Project>

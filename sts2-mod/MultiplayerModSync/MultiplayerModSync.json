@@ -1,0 +1,12 @@
+﻿{
+  "id": "MultiplayerModSync",
+  "name": "Multiplayer Mod Sync",
+  "author": "flowercircle0304",
+  "description": "マルチプレイでホストとMODが合わず参加できないとき、ホストに合わせてMODをオン/オフし再起動します。F7 でいつでもMODのオン/オフ画面を開けます。",
+  "version": "v1.0.0",
+  "min_game_version": "0.114.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false
+}
